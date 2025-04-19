@@ -12,4 +12,4 @@ module load cuda/12.1.0
 source ~/myenv/bin/activate
 
 # 実行するスクリプト
-python main.py --lr 1e-5 
+python main.py 
