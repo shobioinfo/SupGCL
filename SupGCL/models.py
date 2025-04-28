@@ -6,11 +6,11 @@ class GraphEncoder(torch.nn.Module):
     def __init__(self, in_c, hid, out, heads=8):
         super().__init__()
         self.convs = torch.nn.ModuleList([
-            TransformerConv(in_c, hid,   heads=heads, edge_dim=1),
-            TransformerConv(hid*heads, hid, heads=heads, edge_dim=1),
-            TransformerConv(hid*heads, hid, heads=heads, edge_dim=1),
-            TransformerConv(hid*heads, hid, heads=heads, edge_dim=1),
-            TransformerConv(hid*heads, out,  heads=1,      edge_dim=1)
+            TransformerConv(in_c, hid,   heads=heads, edge_dim=1, dropout=0.1),
+            TransformerConv(hid*heads, hid, heads=heads, edge_dim=1, dropout=0.1),
+            TransformerConv(hid*heads, hid, heads=heads, edge_dim=1, dropout=0.1),
+            TransformerConv(hid*heads, hid, heads=heads, edge_dim=1, dropout=0.1),
+            TransformerConv(hid*heads, out,  heads=1,      edge_dim=1, dropout=0.1)
         ])
     def forward(self, x, edge_index, edge_attr):
         for conv in self.convs[:-1]:
