@@ -1,11 +1,12 @@
 import torch
 import torch.nn.functional as F
+import torch.nn as nn
 from torch_geometric.nn import TransformerConv
 
 class GraphEncoder(nn.Module):
     def __init__(self, in_channels, hidden_channels, out_channels, num_heads):
         """
-        TransformerConvレイヤーを5層
+        TransformerConvレイヤー5層
         """
         super(GraphEncoder, self).__init__()
         self.conv1 = TransformerConv(in_channels, hidden_channels, heads=num_heads, edge_dim=1, dropout=0.1)
