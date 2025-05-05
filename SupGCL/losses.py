@@ -6,10 +6,7 @@ def info_nce_loss(Z_a, Z_b, tau_nce):
     sims = torch.matmul(Z_a, Z_b.transpose(1,2)) / tau_nce
     sims_flat = sims.reshape(B*n, n)
     targets = torch.arange(n, device=Z_a.device).repeat(B)
-    sims_rev = torch.matmul(Z_b, Z_a.transpose(1,2)) / tau_nce
-    sims_rev_flat = sims_rev.reshape(B*n, n)
-    return 0.5 * (F.cross_entropy(sims_flat, targets) + F.cross_entropy(sims_rev_flat, targets))
-
+    return F.cross_entropy(sims_flat, targets) 
 
 def loss_aug(emb_a, emb_c, p_teacher, tau_aug):
     # emb_c: [B, K, n, d]
