@@ -1,6 +1,6 @@
 import torch
-import torch.nn.functional as F
 import torch.nn as nn
+import torch.nn.functional as F
 from torch_geometric.nn import TransformerConv
 
 class GraphEncoder(nn.Module):
