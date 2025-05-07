@@ -12,7 +12,6 @@ def apply_virtual_knockdown(graph: Data, knockdown_gene_idx: int) -> Data:
     return Data(x=x, edge_index=edge_index, edge_attr=edge_attr)
 
 class TeacherSampler:
-    
     def __init__(self, lincs_graphs, sample_ids_list, kd_meta, model, device, subsample_size):
         """
         lincs_graphs: list of Data objects for LINCS KD graphs
@@ -41,44 +40,34 @@ class TeacherSampler:
         K = min(V, self.subsample_size)
         cand = random.sample(kd_list, K)
 
-        # ③ H_a, H_b, H_c の Data オブジェクトを集める
-        H_a = to_device(
-            self.graphs[self.sample_ids.index(random.choice(self.kd_meta[a]))],
-            self.device
-        )
-        H_b = to_device(
-            self.graphs[self.sample_ids.index(random.choice(self.kd_meta[b]))],
-            self.device
-        )
-        views = [H_a, H_b]
+        # ③ 教師グラフ集合の作成
+        H_graphs = []
+        # a, b
+        idx_a = self.sample_ids.index(random.choice(self.kd_meta[a]))
+        idx_b = self.sample_ids.index(random.choice(self.kd_meta[b]))
+        H_graphs.append(to_device(self.graphs[idx_a], self.device))
+        H_graphs.append(to_device(self.graphs[idx_b], self.device))
+        # 候補集合 cand
         for c in cand:
-            if c == a:
-                views.append(H_a)
-            else:
-                H_c = to_device(
-                    self.graphs[self.sample_ids.index(random.choice(self.kd_meta[c]))],
-                    self.device
-                )
-                views.append(H_c)
+            idx_c = self.sample_ids.index(random.choice(self.kd_meta[c]))
+            H_graphs.append(to_device(self.graphs[idx_c], self.device))
 
-        # ④ 一括 Batch 処理で埋め込みを計算
-        batch = Batch.from_data_list(views)
+        # ④ 一括バッチエンコード
+        batch = Batch.from_data_list(H_graphs)
         batch = to_device(batch, self.device)
         Z_all = self.model(batch.x, batch.edge_index, batch.edge_attr)
-        # 各サブグラフのノード数で分割
-        sizes = [g.num_nodes for g in views]
+        sizes = [g.num_nodes for g in H_graphs]
         splits = torch.split(Z_all, sizes, dim=0)
         Za, Zb, *Zc_list = splits
-        Zc = torch.stack(Zc_list, dim=0)  # shape: [K, n, d]
+        Zc = torch.stack(Zc_list, dim=0)  # [K, n, d]
 
-        # ⑤ フロベニウス内積 → log_num, log_denom
+        # ⑤ フロベニウス内積 → log_p と weight
         n = Za.size(0)
-        sim_ab = torch.einsum('nd,nd->', Za, Zb) / n                 # scalar
-        sims_c = torch.einsum('nd,knd->k', Za, Zc) / n               # (K,)
-        log_num   = sim_ab / tau_sim                                 # scalar
+        sim_ab = torch.einsum('nd,nd->', Za, Zb) / n       # scalar
+        sims_c = torch.einsum('nd,knd->k', Za, Zc) / n     # [K]
+        log_num   = sim_ab / tau_sim
         log_denom = torch.logsumexp(sims_c / tau_sim, dim=0) + torch.log(torch.tensor(V/K, device=Za.device))
+        log_p     = log_num - log_denom                     # Tensor scalar
+        weight    = torch.exp(log_p).detach()               # Tensor scalar, grad off
 
-        # ⑥ p_theta(b|a) を Tensor scalar で返す
-        p_ba = torch.exp(log_num - log_denom)                        # Tensor (0-dim)
-
-        return a, b, p_ba, cand
+        return a, b, cand, log_p, weight

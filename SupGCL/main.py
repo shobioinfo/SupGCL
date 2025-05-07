@@ -33,7 +33,7 @@ def parse_args():
     parser.add_argument('--hid', type=int, default=64)
     parser.add_argument('--out', type=int, default=64)
     parser.add_argument('--proj_out', type=int, default=64)
-    parser.add_argument('--subsample_size', type=int, default=32)
+    parser.add_argument('--subsample_size', type=int, default=8)
     parser.add_argument('--seed', type=int, default=42)
     return parser.parse_args()
 
