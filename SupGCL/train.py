@@ -1,4 +1,4 @@
-# train.py の修正スニペット
+# train.py
 
 import torch
 from torch_geometric.data import Batch
@@ -9,48 +9,40 @@ from utils import to_device
 def train_epoch(model, loader, sampler, optimizer, args, device):
     model.train()
     total_i = total_a = total = 0.0
-    V = len(sampler.kd_meta)  # 全ノックダウン対象遺伝子数
+    V = len(sampler.kd_meta)
 
     for batch in loader:
         graphs = batch.to_data_list()
         B = len(graphs)
 
-        # ── ① サンプラーで a, b, p_ba, cand を取得 ──
+        # サンプラーから a,b, p_ba, cand を取得（p_ba: Tensor scalar）
         a, b, p_ba, cand = sampler.sample(args.tau_aug)
-        # p_ba は 0-dim Tensor or float なので長さ B の Tensor に拡張
-        if not isinstance(p_ba, torch.Tensor):
-            p_ba = torch.tensor(p_ba, device=device)
-        p_ba = p_ba.to(device).expand(B)  # shape: [B]
+        # p_ba は勾配 ON の Tensor なので detach() で重み化
+        weight = p_ba.detach()
 
-        # ── ② 学生側ビュー生成 ──
+        # 学生ビューを一括作成
         G_a = Batch.from_data_list([apply_virtual_knockdown(g, a) for g in graphs])
         G_b = Batch.from_data_list([apply_virtual_knockdown(g, b) for g in graphs])
         G_a, G_b = to_device(G_a, device), to_device(G_b, device)
 
-        Za = model(G_a.x, G_a.edge_index, G_a.edge_attr) \
-                 .view(B, -1, args.proj_out)  # [B, n, d]
-        Zb = model(G_b.x, G_b.edge_index, G_b.edge_attr) \
-                 .view(B, -1, args.proj_out)  # [B, n, d]
+        Za = model(G_a.x, G_a.edge_index, G_a.edge_attr).view(B, -1, args.proj_out)
+        Zb = model(G_b.x, G_b.edge_index, G_b.edge_attr).view(B, -1, args.proj_out)
 
-        # ── ③ ノードレベル InfoNCE を計算し重み付け ──
-        raw_info = info_nce_loss(Za, Zb, args.tau_nce)         # scalar
-        # 重みは detach() して定数に
-        weight = p_ba.detach()                                 # [B]
-        # ここでもバッチ内で同一 weight なので scalar にまとめて
-        l_info = V * weight[0] * raw_info                     # |V|·p_ba·InfoNCE
+        # ノードレベル InfoNCE を計算し重み付け
+        raw_info = info_nce_loss(Za, Zb, args.tau_nce)  # scalar
+        l_info = V * weight * raw_info                  # weight broadcast
 
-        # ── ④ 部分集合 cand で emb_c を作成 ──
+        # 部分集合 cand を使って emb_c を一括計算
         flat_c = [apply_virtual_knockdown(g, kd) for g in graphs for kd in cand]
         Bc     = Batch.from_data_list(flat_c)
         Bc     = to_device(Bc, device)
         Zc     = model(Bc.x, Bc.edge_index, Bc.edge_attr) \
-                    .view(B, len(cand), -1, args.proj_out)  # [B, K, n, d]
+                    .view(B, len(cand), -1, args.proj_out)
 
-        # ── ⑤ グラフレベル KL(Aug) ──
-        # loss_aug の中で |V|·p_ba·(log p – log q) を計算
+        # グラフレベル KL(Aug)
         l_aug = loss_aug(Za, Zb, Zc, p_ba, V, args.tau_aug)
 
-        # ── ⑥ 合計損失  ──
+        # backward
         loss = l_info + l_aug
         optimizer.zero_grad()
         loss.backward()
@@ -74,29 +66,23 @@ def test_epoch(model, loader, sampler, args, device):
             B = len(graphs)
 
             a, b, p_ba, cand = sampler.sample(args.tau_aug)
-            if not isinstance(p_ba, torch.Tensor):
-                p_ba = torch.tensor(p_ba, device=device)
-            p_ba = p_ba.to(device).expand(B)
+            weight = p_ba.detach()
 
             G_a = Batch.from_data_list([apply_virtual_knockdown(g, a) for g in graphs])
             G_b = Batch.from_data_list([apply_virtual_knockdown(g, b) for g in graphs])
             G_a, G_b = to_device(G_a, device), to_device(G_b, device)
 
-            Za = model(G_a.x, G_a.edge_index, G_a.edge_attr) \
-                     .view(B, -1, args.proj_out)
-            Zb = model(G_b.x, G_b.edge_index, G_b.edge_attr) \
-                     .view(B, -1, args.proj_out)
+            Za = model(G_a.x, G_a.edge_index, G_a.edge_attr).view(B, -1, args.proj_out)
+            Zb = model(G_b.x, G_b.edge_index, G_b.edge_attr).view(B, -1, args.proj_out)
 
-            # InfoNCE も同様に重み付け
             raw_info = info_nce_loss(Za, Zb, args.tau_nce)
-            weight   = p_ba.detach()
-            l_info   = V * weight[0] * raw_info
+            l_info   = V * weight * raw_info
 
             flat_c = [apply_virtual_knockdown(g, kd) for g in graphs for kd in cand]
-            Bc = Batch.from_data_list(flat_c)
-            Bc = to_device(Bc, device)
-            Zc = model(Bc.x, Bc.edge_index, Bc.edge_attr) \
-                     .view(B, len(cand), -1, args.proj_out)
+            Bc     = Batch.from_data_list(flat_c)
+            Bc     = to_device(Bc, device)
+            Zc     = model(Bc.x, Bc.edge_index, Bc.edge_attr) \
+                        .view(B, len(cand), -1, args.proj_out)
 
             l_aug = loss_aug(Za, Zb, Zc, p_ba, V, args.tau_aug)
 

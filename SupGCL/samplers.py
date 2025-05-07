@@ -1,7 +1,7 @@
 import random
 import torch
 from utils import to_device
-from torch_geometric.data import Data
+from torch_geometric.data import Batch, Data 
 
 def apply_virtual_knockdown(graph: Data, knockdown_gene_idx: int) -> Data:
     x = graph.x.clone()
@@ -12,11 +12,15 @@ def apply_virtual_knockdown(graph: Data, knockdown_gene_idx: int) -> Data:
     return Data(x=x, edge_index=edge_index, edge_attr=edge_attr)
 
 class TeacherSampler:
+    
     def __init__(self, lincs_graphs, sample_ids_list, kd_meta, model, device, subsample_size):
         """
         lincs_graphs: list of Data objects for LINCS KD graphs
         sample_ids_list: list of sample IDs in same order as lincs_graphs
         kd_meta: dict mapping kd_gene -> list of sample_id strings
+        model: the shared GNN encoder + head
+        device: torch.device
+        subsample_size: int, size of subset C for denominator approximation
         """
         self.graphs = lincs_graphs
         self.sample_ids = sample_ids_list
@@ -27,47 +31,54 @@ class TeacherSampler:
 
     def sample(self, tau_sim: float):
         kd_list = list(self.kd_meta.keys())
+        V = len(kd_list)
 
-        # ① a, b をまず一様サンプリング
+        # ① a, b を全 KD 遺伝子から一様サンプリング
         a = random.choice(kd_list)
         b = random.choice(kd_list)
 
-        # ② 分母近似用の部分集合 cand を一様サンプリング
-        C_size = min(len(kd_list), self.subsample_size)
-        cand   = random.sample(kd_list, C_size)
+        # ② 分母近似用の部分集合 C を一様サンプリング
+        K = min(V, self.subsample_size)
+        cand = random.sample(kd_list, K)
 
-        # ③ emb_a, emb_b, emb_c の取得
-        sample_id_a = random.choice(self.kd_meta[a])
-        idx_a       = self.sample_ids.index(sample_id_a)
-        H_a         = to_device(self.graphs[idx_a], self.device)
+        # ③ H_a, H_b, H_c の Data オブジェクトを集める
+        H_a = to_device(
+            self.graphs[self.sample_ids.index(random.choice(self.kd_meta[a]))],
+            self.device
+        )
+        H_b = to_device(
+            self.graphs[self.sample_ids.index(random.choice(self.kd_meta[b]))],
+            self.device
+        )
+        views = [H_a, H_b]
+        for c in cand:
+            if c == a:
+                views.append(H_a)
+            else:
+                H_c = to_device(
+                    self.graphs[self.sample_ids.index(random.choice(self.kd_meta[c]))],
+                    self.device
+                )
+                views.append(H_c)
 
-        sample_id_b = random.choice(self.kd_meta[b])
-        idx_b       = self.sample_ids.index(sample_id_b)
-        H_b         = to_device(self.graphs[idx_b], self.device)
+        # ④ 一括 Batch 処理で埋め込みを計算
+        batch = Batch.from_data_list(views)
+        batch = to_device(batch, self.device)
+        Z_all = self.model(batch.x, batch.edge_index, batch.edge_attr)
+        # 各サブグラフのノード数で分割
+        sizes = [g.num_nodes for g in views]
+        splits = torch.split(Z_all, sizes, dim=0)
+        Za, Zb, *Zc_list = splits
+        Zc = torch.stack(Zc_list, dim=0)  # shape: [K, n, d]
 
-        with torch.no_grad():
-            emb_a = self.model(H_a.x, H_a.edge_index, H_a.edge_attr)  # (n,d)
-            emb_b = self.model(H_b.x, H_b.edge_index, H_b.edge_attr)  # (n,d)
+        # ⑤ フロベニウス内積 → log_num, log_denom
+        n = Za.size(0)
+        sim_ab = torch.einsum('nd,nd->', Za, Zb) / n                 # scalar
+        sims_c = torch.einsum('nd,knd->k', Za, Zc) / n               # (K,)
+        log_num   = sim_ab / tau_sim                                 # scalar
+        log_denom = torch.logsumexp(sims_c / tau_sim, dim=0) + torch.log(torch.tensor(V/K, device=Za.device))
 
-            # 部分集合 cand に対する emb_c
-            emb_c_list = []
-            for c in cand:
-                if c == a:
-                    emb_c_list.append(emb_a)
-                else:
-                    sample_id_c = random.choice(self.kd_meta[c])
-                    idx_c       = self.sample_ids.index(sample_id_c)
-                    H_c         = to_device(self.graphs[idx_c], self.device)
-                    emb_c_list.append(self.model(H_c.x, H_c.edge_index, H_c.edge_attr))
-            emb_c = torch.stack(emb_c_list, dim=0)  # (|C|,n,d)
+        # ⑥ p_theta(b|a) を Tensor scalar で返す
+        p_ba = torch.exp(log_num - log_denom)                        # Tensor (0-dim)
 
-        # ④ フロベニウス内積で分子・分母近似
-        sim_ab = torch.einsum('nd,nd->', emb_a, emb_b) / emb_a.size(0)      # scalar
-        sims_c = torch.einsum('nd,knd->k', emb_a, emb_c) / emb_a.size(0)    # (|C|,)
-
-        num   = torch.exp(sim_ab / tau_sim)                                # scalar
-        denom = (torch.exp(sims_c / tau_sim).sum() * (len(kd_list)/len(cand)))  # scalar
-        p_ba  = num / denom
-
-        # ⑥ a, b, 近似確率 p(b|a) と 部分集合 cand を返す
         return a, b, p_ba, cand
