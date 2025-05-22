@@ -32,27 +32,27 @@ class TeacherSampler:
         kd_list = list(self.kd_meta.keys())
         V = len(kd_list)
 
-        # ① a, b を全 KD 遺伝子から一様サンプリング
+        # ① Uniformly sample a, b from all KD genes
         a = random.choice(kd_list)
         b = random.choice(kd_list)
 
-        # ② 分母近似用の部分集合 C を一様サンプリング
+        # ② Uniformly sample subset C for denominator approximation
         K = min(V, self.subsample_size)
         cand = random.sample(kd_list, K)
 
-        # ③ 教師グラフ集合の作成
+        # ③ Create teacher graph set
         H_graphs = []
         # a, b
         idx_a = self.sample_ids.index(random.choice(self.kd_meta[a]))
         idx_b = self.sample_ids.index(random.choice(self.kd_meta[b]))
         H_graphs.append(to_device(self.graphs[idx_a], self.device))
         H_graphs.append(to_device(self.graphs[idx_b], self.device))
-        # 候補集合 cand
+        # Candidate set cand
         for c in cand:
             idx_c = self.sample_ids.index(random.choice(self.kd_meta[c]))
             H_graphs.append(to_device(self.graphs[idx_c], self.device))
 
-        # ④ 一括バッチエンコード
+        # ④ Batch encode all graphs
         batch = Batch.from_data_list(H_graphs)
         batch = to_device(batch, self.device)
         Z_all = self.model(batch.x, batch.edge_index, batch.edge_attr)
@@ -61,7 +61,7 @@ class TeacherSampler:
         Za, Zb, *Zc_list = splits
         Zc = torch.stack(Zc_list, dim=0)  # [K, n, d]
 
-        # ⑤ フロベニウス内積 → log_p と weight
+        # ⑤ Frobenius inner product → log_p and weight
         n = Za.size(0)
         sim_ab = torch.einsum('nd,nd->', Za, Zb) / n       # scalar
         sims_c = torch.einsum('nd,knd->k', Za, Zc) / n     # [K]

@@ -23,7 +23,7 @@ def train_epoch(model, loader, optimizer, device, tau):
             num_nodes = graph.x.size(0)
             if num_nodes == 0:
                 continue
-            # 2つの拡張ビューを生成（ランダムに異なるノードをノックダウン）
+            # Generate two augmented views (randomly knock down different nodes)
             idx1 = random.randint(0, num_nodes - 1)
             idx2 = random.randint(0, num_nodes - 1)
             if num_nodes > 1:
@@ -80,29 +80,29 @@ def evaluate(model, loader, device, tau):
 def main():
     parser = argparse.ArgumentParser(description="GRACE for TCGA Gene Regulatory Network Representation Learning")
     
-    # ファイルパス・ディレクトリ設定
+    # File paths and directory settings
     parser.add_argument('--tcga-graphs-path', type=str,
                         default='/home/8/uu04598/Breast_GCL/data/graph_data_object/tcga_graphs.pkl',
-                        help='TCGAグラフデータのpickleファイルパス')
+                        help='Path to TCGA graph data pickle file')
     parser.add_argument('--checkpoint-dir', type=str,
                         default='/home/8/uu04598/Breast_GCL/GRACE/checkpoints',
-                        help='チェックポイント保存ディレクトリ')
+                        help='Checkpoint save directory')
     parser.add_argument('--log-dir', type=str, default='./runs',
-                        help='TensorBoardログ保存ディレクトリ')
+                        help='TensorBoard log directory')
     
-    # ハイパーパラメータ
-    parser.add_argument('--seed', type=int, default=42, help='乱数シード')
-    parser.add_argument('--batch-size', type=int, default=8, help='バッチサイズ')
-    parser.add_argument('--learning-rate', type=float, default=1e-4, help='学習率')
-    parser.add_argument('--num-epochs', type=int, default=2000, help='エポック数')
-    parser.add_argument('--tau', type=float, default=0.5, help='温度パラメータ tau')
+    # Hyperparameters
+    parser.add_argument('--seed', type=int, default=42, help='Random seed')
+    parser.add_argument('--batch-size', type=int, default=8, help='Batch size')
+    parser.add_argument('--learning-rate', type=float, default=1e-4, help='Learning rate')
+    parser.add_argument('--num-epochs', type=int, default=2000, help='Number of epochs')
+    parser.add_argument('--tau', type=float, default=0.5, help='Temperature parameter tau')
     
-    # モデルパラメータ
-    parser.add_argument('--hidden-channels', type=int, default=64, help='GraphEncoder 隠れ層次元')
-    parser.add_argument('--out-channels', type=int, default=64, help='GraphEncoder 出力次元')
-    parser.add_argument('--num-heads', type=int, default=8, help='TransformerConv ヘッド数')
-    parser.add_argument('--proj-hidden-dim', type=int, default=64, help='プロジェクションヘッド中間次元')
-    parser.add_argument('--proj-out-dim', type=int, default=64, help='プロジェクションヘッド出力次元')
+    # Model parameters
+    parser.add_argument('--hidden-channels', type=int, default=64, help='GraphEncoder hidden dimension')
+    parser.add_argument('--out-channels', type=int, default=64, help='GraphEncoder output dimension')
+    parser.add_argument('--num-heads', type=int, default=8, help='Number of TransformerConv heads')
+    parser.add_argument('--proj-hidden-dim', type=int, default=64, help='Projection head intermediate dimension')
+    parser.add_argument('--proj-out-dim', type=int, default=64, help='Projection head output dimension')
     
     args = parser.parse_args()
     
@@ -110,26 +110,26 @@ def main():
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f"Using device: {device}")
     
-    # ハイパーパラメータをディレクトリ名に含める例
+    # Include hyperparameters in directory name
     run_name = f"lr{args.learning_rate}_tau{args.tau}_projout{args.proj_out_dim}"
     log_dir = os.path.join(args.log_dir, run_name)
     checkpoint_dir = os.path.join(args.checkpoint_dir, run_name)
     os.makedirs(checkpoint_dir, exist_ok=True)
     writer = SummaryWriter(log_dir=log_dir)
     
-    # グラフデータの読み込みとDataLoader作成
+    # Load graph data and create DataLoaders
     graphs = load_tcga_graphs(args.tcga_graphs_path)
     train_graphs, test_graphs = split_graphs(graphs)
     train_loader, test_loader = get_dataloaders(train_graphs, test_graphs, args.batch_size)
     
-    # モデル初期化：入力次元は最初のグラフから取得
+    # Initialize model: input dimension is obtained from the first graph
     in_channels = graphs[0].x.shape[1]
     encoder = GraphEncoder(in_channels, args.hidden_channels, args.out_channels, num_heads=args.num_heads)
-    # encoder_out_dim は、ここでは out_channels として扱う
+    # encoder_out_dim is treated as out_channels here
     model = GRACEModel(encoder, proj_hidden_dim=args.proj_hidden_dim, proj_out_dim=args.proj_out_dim, encoder_out_dim=args.out_channels).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate)
     
-    # 学習ループ
+    # Training loop
     for epoch in range(1, args.num_epochs + 1):
         train_loss = train_epoch(model, train_loader, optimizer, device, args.tau)
         test_loss = evaluate(model, test_loader, device, args.tau)

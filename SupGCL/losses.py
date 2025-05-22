@@ -9,7 +9,7 @@ import torch.nn.functional as F
 
 def info_nce_loss(Z_a, Z_b, tau_nce):
     """
-    ノードレベル InfoNCE Loss
+    Node-level InfoNCE Loss
     Z_a, Z_b: [B, n, d]
     returns scalar
     """
@@ -22,23 +22,23 @@ def info_nce_loss(Z_a, Z_b, tau_nce):
 
 def loss_aug(emb_a, emb_b, emb_c, log_p, weight, V, tau_aug, eps=1e-8):
     """
-    グラフレベル KL Loss
+    Graph-level KL Loss
     emb_a: [B, n, d]
     emb_b: [B, n, d]
     emb_c: [B, K, n, d]
     log_p: Tensor [B] or scalar log p_theta(b|a)
     weight: Tensor [B] or scalar = p_theta(b|a).detach()
-    V: int, 全 KD 遺伝子数
+    V: int, total number of KD genes
     tau_aug: float
     """
     B, n, d = emb_a.shape
     K = emb_c.size(1)
 
-    # vectorized 内積
+    # Vectorized dot product
     sim_ab = (emb_a * emb_b).sum(dim=2).sum(dim=1) / n       # [B]
     sims_c = (emb_a.unsqueeze(1) * emb_c).sum(dim=(2,3)) / n # [B, K]
 
-    # log 分子・分母
+    # Log numerator and denominator
     log_num   = sim_ab / tau_aug                                   # [B]
     log_denom = torch.logsumexp(sims_c / tau_aug, dim=1) + torch.log(torch.tensor(V/K, device=emb_a.device))  # [B]
     log_q     = log_num - log_denom                                # [B]

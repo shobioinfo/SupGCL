@@ -6,24 +6,24 @@ import torch
 from torch_geometric.data import Data
 from torch_geometric.utils import to_dense_adj
 
-# --- データ読み込み & 前処理 ---
+# --- Data loading & preprocessing ---
 def load_tcga_graphs(pkl_path: str):
-    """TCGAグラフデータをpickleから読み込み、dense_adjを事前計算してDataに保持"""
+    """Load TCGA graph data from pickle and precompute dense_adj to store in Data"""
     with open(pkl_path, 'rb') as f:
         graphs = pickle.load(f)
     print(f"Loaded {len(graphs)} graphs from {pkl_path}.")
 
-    # 各グラフに dense_adj を計算して保存
+    # Compute and store dense_adj for each graph
     for data in graphs:
-        # デバイスは後で to_device で移動
+        # Device will be moved later by to_device
         batch = torch.zeros(data.x.size(0), dtype=torch.long)
         dense = to_dense_adj(data.edge_index, batch=batch)[0]  # [N, N]
         deg = dense.sum(dim=1)
         deg_inv_sqrt = deg.pow(-0.5)
         deg_inv_sqrt[deg_inv_sqrt == float('inf')] = 0
         D_inv_sqrt = torch.diag(deg_inv_sqrt)
-        data.dense_adj = D_inv_sqrt @ dense @ D_inv_sqrt  # 正規化済み adjacency
-        # edge_attr が 1D なら最後次元を追加
+        data.dense_adj = D_inv_sqrt @ dense @ D_inv_sqrt  # Normalized adjacency
+        # Add last dimension if edge_attr is 1D
         if hasattr(data, 'edge_attr') and data.edge_attr is not None and data.edge_attr.dim() == 1:
             data.edge_attr = data.edge_attr.unsqueeze(-1)
     return graphs
@@ -47,10 +47,10 @@ def get_dataloaders(train_graphs, test_graphs, batch_size: int):
 
 
 def to_device(data: Data, device: torch.device) -> Data:
-    """Dataオブジェクト内のテンソルを指定デバイスに転送"""
-    # PyG の Data/Batch なら全 Tensor 属性に作用
+    """Transfer all tensors in the Data object to the specified device"""
+    # Applies to all tensor attributes if Data/Batch from PyG
     data = data.to(device)
-    # edge_attr が 1D なら [E]→[E,1]
+    # Add last dimension if edge_attr is 1D ([E]→[E,1])
     if hasattr(data, 'edge_attr') and data.edge_attr is not None and data.edge_attr.dim() == 1:
         data.edge_attr = data.edge_attr.unsqueeze(-1)
     return data

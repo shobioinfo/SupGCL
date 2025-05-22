@@ -7,9 +7,9 @@
 #$ -M oshima.sho.44a@st.kyoto-u.ac.jp
 #$ -o /home/8/uu04598/logs/Breast/SupGCL_pretrain.log
 
-# 必要なモジュールをロード
+# Load required modules
 module load cuda/12.1.0
 source ~/myenv/bin/activate
 
-# 実行するスクリプト
+# Execute script
 python main.py --epochs 1

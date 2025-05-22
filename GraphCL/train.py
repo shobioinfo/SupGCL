@@ -101,27 +101,27 @@ def evaluate(model, loader, device, temperature):
 
 def main():
     parser = argparse.ArgumentParser(description="GraphCL for TCGA Gene Regulatory Network Representation Learning")
-    # 入出力パス
+    # Input/Output paths
     parser.add_argument('--tcga-graphs-path', type=str,
                         default='/home/8/uu04598/Breast_GCL/data/graph_data_object/tcga_graphs.pkl',
-                        help='TCGAグラフデータのpickleファイルパス')
+                        help='Path to TCGA graph data pickle file')
     parser.add_argument('--checkpoint-dir', type=str,
                         default='/home/8/uu04598/Breast_GCL/Pretrain/GraphCL/checkpoints',
-                        help='チェックポイント保存ディレクトリ')
+                        help='Checkpoint save directory')
     parser.add_argument('--log-dir', type=str, default='./runs',
-                        help='TensorBoardログディレクトリ')
-    # ハイパーパラメータ
-    parser.add_argument('--seed', type=int, default=42, help='乱数シード')
-    parser.add_argument('--batch-size', type=int, default=8, help='バッチサイズ')
-    parser.add_argument('--learning-rate', type=float, default=1e-4, help='学習率')
-    parser.add_argument('--num-epochs', type=int, default=2000, help='エポック数')
-    parser.add_argument('--temperature', type=float, default=0.5, help='NT-Xent Lossの温度パラメータ')
-    # モデルパラメータ
-    parser.add_argument('--hidden-dim', type=int, default=64, help='GraphEncoder 隠れ層次元')
-    parser.add_argument('--out-dim', type=int, default=64, help='GraphEncoder 出力次元')
-    parser.add_argument('--proj-hidden-dim', type=int, default=64, help='プロジェクションヘッド中間次元')
-    parser.add_argument('--proj-out-dim', type=int, default=64, help='プロジェクションヘッド出力次元')
-    parser.add_argument('--num-heads', type=int, default=8, help='TransformerConv ヘッド数')
+                        help='TensorBoard log directory')
+    # Hyperparameters
+    parser.add_argument('--seed', type=int, default=42, help='Random seed')
+    parser.add_argument('--batch-size', type=int, default=8, help='Batch size')
+    parser.add_argument('--learning-rate', type=float, default=1e-4, help='Learning rate')
+    parser.add_argument('--num-epochs', type=int, default=2000, help='Number of epochs')
+    parser.add_argument('--temperature', type=float, default=0.5, help='Temperature parameter for NT-Xent Loss')
+    # Model parameters
+    parser.add_argument('--hidden-dim', type=int, default=64, help='GraphEncoder hidden dimension')
+    parser.add_argument('--out-dim', type=int, default=64, help='GraphEncoder output dimension')
+    parser.add_argument('--proj-hidden-dim', type=int, default=64, help='Projection head intermediate dimension')
+    parser.add_argument('--proj-out-dim', type=int, default=64, help='Projection head output dimension')
+    parser.add_argument('--num-heads', type=int, default=8, help='Number of TransformerConv heads')
 
     args = parser.parse_args()
 
@@ -129,7 +129,7 @@ def main():
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f"Using device: {device}")
 
-    # ハイパーパラメータをディレクトリ名に反映
+    # Reflect hyperparameters in directory name
     run_name = f"lr{args.learning_rate}_temp{args.temperature}_projout{args.proj_out_dim}"
     log_dir = os.path.join(args.log_dir, run_name)
     checkpoint_dir = os.path.join(args.checkpoint_dir, run_name)

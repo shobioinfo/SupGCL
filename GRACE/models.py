@@ -7,7 +7,7 @@ from torch_geometric.nn import TransformerConv
 class GraphEncoder(nn.Module):
     def __init__(self, in_channels, hidden_channels, out_channels, num_heads):
         """
-        TransformerConvレイヤーを5層重ねたエンコーダ
+        Encoder with 5 stacked TransformerConv layers
         """
         super(GraphEncoder, self).__init__()
         self.conv1 = TransformerConv(in_channels, hidden_channels, heads=num_heads, edge_dim=1, dropout=0.1)
@@ -27,10 +27,9 @@ class GraphEncoder(nn.Module):
 class GRACEModel(nn.Module):
     def __init__(self, encoder, proj_hidden_dim, proj_out_dim, encoder_out_dim):
         """
-        GRACEModel は、GraphEncoderの出力に対してプロジェクションヘッド（MLP）を追加し、
-        ノードレベルの対照学習用埋め込みを生成する。
+        GRACEModel adds a projection head (MLP) to the output of GraphEncoder and generates node-level embeddings for contrastive learning.
         
-        encoder_out_dim: GraphEncoderの出力次元（例：out_channels）
+        encoder_out_dim: Output dimension of GraphEncoder (e.g., out_channels)
         """
         super(GRACEModel, self).__init__()
         self.encoder = encoder

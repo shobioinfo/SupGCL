@@ -4,7 +4,7 @@ import torch
 import torch.nn.functional as F
 
 def set_seed(seed: int):
-    """乱数シードを固定して再現性を担保"""
+    """Set random seed to ensure reproducibility"""
     random.seed(seed)
     torch.manual_seed(seed)
     if torch.cuda.is_available():
@@ -12,10 +12,10 @@ def set_seed(seed: int):
 
 def nt_xent_loss(z1, z2, temperature):
     """
-    NT-Xent Loss の計算
+    Calculate NT-Xent Loss
     Args:
-        z1, z2: 同じグラフの異なるビューの埋め込み
-        temperature: スケーリングパラメータ
+        z1, z2: Embeddings of different views of the same graph
+        temperature: Scaling parameter
     """
     batch_size = z1.shape[0]
     z1 = F.normalize(z1, dim=1)

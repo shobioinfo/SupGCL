@@ -11,9 +11,9 @@ from models import GraphEncoder, CustomDecoder, GraphModel
 from utils import set_seed
 
 def reconstruction_loss(node_features_recon, edge_features_recon, data):
-    """ノードおよびエッジの再構成誤差（MSE）"""
+    """Reconstruction loss (MSE) for nodes and edges"""
     node_loss = F.mse_loss(node_features_recon, data.x)
-    # data.edge_attr を [N] に squeeze して誤差計算
+    # Squeeze data.edge_attr to [N] for loss calculation
     edge_loss = F.mse_loss(edge_features_recon, data.edge_attr.squeeze(-1))
     return node_loss + edge_loss
 
@@ -41,56 +41,56 @@ def test_epoch(model, test_loader, device):
 
 def main():
     parser = argparse.ArgumentParser(description="Graph AutoEncoder for TCGA Gene Regulatory Network Representation Learning")
-    # ファイルパス・ディレクトリ設定
+    # File paths and directory settings
     parser.add_argument('--tcga-graphs-path', type=str,
                         default='/home/8/uu04598/Breast_GCL/data/graph_data_object/tcga_graphs.pkl',
-                        help='TCGAグラフデータのpickleファイルパス')
+                        help='Path to TCGA graph data pickle file')
     parser.add_argument('--checkpoint-dir', type=str,
                         default='/home/8/uu04598/Breast_GCL/GAE/Pretrain/checkpoints',
-                        help='チェックポイント保存ディレクトリ')
+                        help='Checkpoint save directory')
     parser.add_argument('--log-dir', type=str, default='./runs/GAE/Pretrain',
-                        help='TensorBoardログ保存ディレクトリ')
-    # ハイパーパラメータ
-    parser.add_argument('--seed', type=int, default=42, help='乱数シード')
-    parser.add_argument('--batch-size', type=int, default=16, help='バッチサイズ')
-    parser.add_argument('--num-epochs', type=int, default=2000, help='エポック数')
-    parser.add_argument('--learning-rate', type=float, default=1e-4, help='学習率')
-    # モデルパラメータ
-    parser.add_argument('--in-channels', type=int, default=1, help='ノード特徴量次元')
-    parser.add_argument('--hidden-channels', type=int, default=64, help='隠れ層の次元数')
-    parser.add_argument('--out-channels', type=int, default=64, help='埋め込み次元数')
+                        help='TensorBoard log directory')
+    # Hyperparameters
+    parser.add_argument('--seed', type=int, default=42, help='Random seed')
+    parser.add_argument('--batch-size', type=int, default=16, help='Batch size')
+    parser.add_argument('--num-epochs', type=int, default=2000, help='Number of epochs')
+    parser.add_argument('--learning-rate', type=float, default=1e-4, help='Learning rate')
+    # Model parameters
+    parser.add_argument('--in-channels', type=int, default=1, help='Node feature dimension')
+    parser.add_argument('--hidden-channels', type=int, default=64, help='Hidden layer dimension')
+    parser.add_argument('--out-channels', type=int, default=64, help='Embedding dimension')
     
     args = parser.parse_args()
 
-    # 乱数シード固定
+    # Set random seed
     set_seed(args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Using device: {device}")
 
-    # ディレクトリ作成（ログ・チェックポイント保存用）
+    # Create directories for logs and checkpoints
     run_name = f"lr{args.learning_rate}_outdim{args.out_channels}"
     log_dir = os.path.join(args.log_dir, run_name)
     checkpoint_dir = os.path.join(args.checkpoint_dir, run_name)
     os.makedirs(checkpoint_dir, exist_ok=True)
     writer = SummaryWriter(log_dir=log_dir)
 
-    # データ読み込みと分割、DataLoader作成
+    # Load and split data, create DataLoaders
     graphs = load_tcga_graphs(args.tcga_graphs_path)
     train_graphs, test_graphs = split_graphs(graphs)
     train_loader, test_loader = get_dataloaders(train_graphs, test_graphs, args.batch_size)
 
-    # 必要に応じて各グラフをデバイスに転送
+    # Transfer graphs to device if needed
     train_graphs = [to_device(graph, device) for graph in train_graphs]
     test_graphs  = [to_device(graph, device) for graph in test_graphs]
-    # DataLoader は既にグラフのリストから作成済みのため，ここでは各バッチ内で処理してください
+    # DataLoader is already created from graph list, process each batch here
 
-    # モデル初期化
+    # Initialize model
     encoder = GraphEncoder(args.in_channels, args.hidden_channels, args.out_channels)
     decoder = CustomDecoder(args.out_channels, num_features=args.in_channels)
     model = GraphModel(encoder, decoder).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate)
 
-    # トレーニングループ
+    # Training loop
     for epoch in range(1, args.num_epochs + 1):
         train_loss = train_epoch(model, optimizer, train_loader, device)
         test_loss = test_epoch(model, test_loader, device)

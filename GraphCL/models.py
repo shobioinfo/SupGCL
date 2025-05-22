@@ -27,7 +27,7 @@ class GraphCLModel(nn.Module):
         super(GraphCLModel, self).__init__()
         self.encoder = encoder
         self.projection_head = nn.Sequential(
-            nn.Linear(encoder.out_channels, proj_hidden_dim),  # ここはエンコーダの出力次元に合わせる
+            nn.Linear(encoder.out_channels, proj_hidden_dim),  # Match this to the encoder output dimension
             nn.ReLU(),
             nn.Linear(proj_hidden_dim, proj_out_dim)
         )

@@ -18,16 +18,16 @@ def train_epoch(online_model, target_model, opt_on, opt_tgt, loader, device, glo
 
     for batch in loader:
         batch = to_device(batch, device)
-        # オンラインモデル更新
+        # Update online model
         h_raw, h_proj = online_model.online_encoder(batch.x, batch.edge_index, batch.edge_attr)
         with torch.no_grad():
-            # ターゲット投影のみ取得（単一出力）
+            # Get target projection only (single output)
             h_tgt_proj_online = target_model(batch.x, batch.edge_index, batch.edge_attr)
         dense_adjs = to_dense_adj(batch.edge_index, batch=batch.batch)
         Hb, mask = to_dense_batch(h_proj, batch.batch)
         Tb_online, _ = to_dense_batch(h_tgt_proj_online, batch.batch)
         
-        # TCM: multi-hop 拡散
+        # TCM: multi-hop diffusion
         H2 = Hb.clone()
         for _ in range(global_hop):
             H2 = torch.einsum('bij,bjk->bik', dense_adjs, H2)
@@ -35,12 +35,12 @@ def train_epoch(online_model, target_model, opt_on, opt_tgt, loader, device, glo
         B, Nmax, D = Hc.shape
         Hp = online_model.predictor(Hc.view(-1, D)).view(B, Nmax, D)
 
-        # オンライン損失計算
+        # Calculate online loss
         loss_on = sum(online_model.get_loss(Hp[i][mask[i]], Tb_online[i][mask[i]].detach()) for i in range(B)) / B
         opt_on.zero_grad(); loss_on.backward(); opt_on.step()
 
-        # ターゲットモデル更新（RSM損失）
-        # ターゲット投影を再度計算して勾配ありで損失計算
+        # Update target model (RSM loss)
+        # Recalculate target projection and compute loss with gradients
         h_tgt_proj = target_model(batch.x, batch.edge_index, batch.edge_attr)
         loss_tgt = target_model.get_loss(h_tgt_proj)
         opt_tgt.zero_grad(); loss_tgt.backward(); opt_tgt.step()
@@ -58,16 +58,16 @@ def test_epoch(online_model, target_model, loader, device, global_hop):
 
     for batch in loader:
         batch = to_device(batch, device)
-        # projection 取得
+        # Get projection
         _, h_proj = online_model.online_encoder(batch.x, batch.edge_index, batch.edge_attr)
-        # ターゲット projection 取得
+        # Get target projection
         h_tgt_proj = target_model(batch.x, batch.edge_index, batch.edge_attr)
 
         dense_adjs = to_dense_adj(batch.edge_index, batch=batch.batch)
         Hb, mask = to_dense_batch(h_proj, batch.batch)
         Tb, _    = to_dense_batch(h_tgt_proj, batch.batch)
 
-        # TCM: multi-hop 拡散
+        # TCM: multi-hop diffusion
         H2 = Hb.clone()
         for _ in range(global_hop):
             H2 = torch.einsum('bij,bjk->bik', dense_adjs, H2)
@@ -75,7 +75,7 @@ def test_epoch(online_model, target_model, loader, device, global_hop):
         B, Nmax, D = Hc.shape
         Hp = online_model.predictor(Hc.view(-1, D)).view(B, Nmax, D)
 
-        # 損失集計
+        # Aggregate losses
         for i in range(B):
             total_on  += online_model.get_loss(Hp[i][mask[i]], Tb[i][mask[i]].detach()).item()
             total_tgt += target_model.get_loss(Tb[i][mask[i]]).item()
@@ -89,16 +89,16 @@ def main():
     parser.add_argument('--tcga-graphs-path', type=str, default='/home/8/uu04598/Breast_GCL/data/graph_data_object/tcga_graphs.pkl')
     parser.add_argument('--checkpoint-dir',   type=str, default='/home/8/uu04598/Breast_GCL/Pretrain/SGRL/checkpoints')
     parser.add_argument('--log-dir',          type=str, default='/home/8/uu04598/Breast_GCL/Pretrain/SGRL/runs_SGRL')
-    parser.add_argument('--seed', type=int, default=42, help='乱数シード')
-    parser.add_argument('--batch-size', type=int, default=8, help='バッチサイズ')
-    parser.add_argument('--num-epochs', type=int, default=2000, help='エポック数')
-    parser.add_argument('--lr-online', type=float, default=5e-4, help='オンライン学習率')
-    parser.add_argument('--lr-target', type=float, default=5e-4, help='ターゲット学習率')
-    parser.add_argument('--global-hop', type=int, default=3, help='グローバルホップ数')
-    parser.add_argument('--hidden-channels', type=int, default=64, help='隠れ層次元')
-    parser.add_argument('--proj-dim', type=int, default=64, help='射影次元')
-    parser.add_argument('--num-heads', type=int, default=8, help='TransformerConv ヘッド数')
-    parser.add_argument('--momentum', type=float, default=0.99, help='EMA 更新係数')
+    parser.add_argument('--seed', type=int, default=42, help='Random seed')
+    parser.add_argument('--batch-size', type=int, default=8, help='Batch size')
+    parser.add_argument('--num-epochs', type=int, default=2000, help='Number of epochs')
+    parser.add_argument('--lr-online', type=float, default=5e-4, help='Online learning rate')
+    parser.add_argument('--lr-target', type=float, default=5e-4, help='Target learning rate')
+    parser.add_argument('--global-hop', type=int, default=3, help='Number of global hops')
+    parser.add_argument('--hidden-channels', type=int, default=64, help='Hidden layer dimension')
+    parser.add_argument('--proj-dim', type=int, default=64, help='Projection dimension')
+    parser.add_argument('--num-heads', type=int, default=8, help='Number of TransformerConv heads')
+    parser.add_argument('--momentum', type=float, default=0.99, help='EMA update coefficient')
     args = parser.parse_args()
 
     set_seed(args.seed)
@@ -106,16 +106,16 @@ def main():
     os.makedirs(args.checkpoint_dir, exist_ok=True)
     writer = SummaryWriter(log_dir=args.log_dir)
 
-    # データ準備
+    # Prepare data
     graphs = load_tcga_graphs(args.tcga_graphs_path)
     train_g, test_g = split_graphs(graphs)
     train_loader, test_loader = get_dataloaders(train_g, test_g, args.batch_size)
 
-    # モデル初期化
+    # Initialize models
     in_ch = graphs[0].x.shape[1]
     online_enc = Encoder(in_ch, args.hidden_channels, args.proj_dim, args.num_heads).to(device)
     target_enc = Encoder(in_ch, args.hidden_channels, args.proj_dim, args.num_heads).to(device)
-    target_enc.load_state_dict(online_enc.state_dict())  # 初期化同期
+    target_enc.load_state_dict(online_enc.state_dict())  # Synchronize initialization
     online_model = Online(online_enc, target_enc, args.proj_dim, args.momentum).to(device)
     target_model = Target(target_enc).to(device)
 
@@ -133,15 +133,15 @@ def main():
         writer.add_scalars('TargetLoss', {'train': tr_tgt, 'test': te_tgt}, epoch)
         print(f"Epoch {epoch} | tr_on {tr_on:.4f} te_on {te_on:.4f} | tr_tgt {tr_tgt:.4f} te_tgt {te_tgt:.4f}")
 
-        # EMA 更新
+        # Update EMA
         online_model.update_target_encoder()
 
-        # 100 epoch ごとにチェックポイント保存
+        # Save checkpoint every 100 epochs
         if epoch % 100 == 0:
             torch.save(online_model.state_dict(), os.path.join(args.checkpoint_dir, f'checkpoint_online_epoch_{epoch}.pt'))
             torch.save(target_model.state_dict(),  os.path.join(args.checkpoint_dir, f'checkpoint_target_epoch_{epoch}.pt'))
 
-        # ベストモデル保存
+        # Save best model
         if te_on < best_val:
             best_val = te_on
             torch.save(online_model.state_dict(), os.path.join(args.checkpoint_dir, 'best_online.pt'))
