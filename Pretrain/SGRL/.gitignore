@@ -1,0 +1,4 @@
+runs/
+*.pt
+__pycache__/
+*.sh

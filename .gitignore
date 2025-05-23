@@ -2,3 +2,6 @@
 */__pycache__/
 */checkpoints/
 *.pt
+*.sh
+*.csv
+*.pklha
