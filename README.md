@@ -1,13 +1,15 @@
 # 🧬 SupGCL: Supervised Graph Contrastive Learning for Gene Regulatory Network
 
-This repository contains implementations of various graph learning methods for gene regulatory networks, specifically focusing on TCGA (The Cancer Genome Atlas) data.
 
 ## 🤖 What is SupGCL?
+
 **SupGCL (Supervised Graph Contrastive Learning)** is a novel graph contrastive learning framework for gene regulatory networks (GRNs). Unlike traditional GCL methods that rely on artificial perturbations (e.g., node dropping, edge perturbation), SupGCL leverages biologically meaningful perturbations — gene knockdown experiments — as the supervision.
 
 **🔑 Key features:**
 - **🧫 Biological supervision:** Incorporates real gene knockdown data to guide contrastive learning, aligning virtual perturbations with actual experimental effects.  
 - **🎲 Mathematical extension:** Extends existing GCL objectives to a probabilistic model that integrates biological perturbations directly into the learning process.  
+
+![SupGCL Overview](assets/Supervised_Graph_Contrastive_Learning_overview.png)
 
 ## 🎓 Author
 
