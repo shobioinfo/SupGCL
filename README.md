@@ -11,10 +11,11 @@
 
 ![SupGCL Overview](assets/Supervised_Graph_Contrastive_Learning_overview.png)
 
-## 🎓 Author
+## 🦦 Author
 
-**Sho Oshima**  
-Email: oshima.sho.44a[at]st.kyoto-u.ac.jp
+📜 **Name:** Sho Oshima  
+🎓 **Affiliation:** Graduate School of Medicine, Kyoto University  
+✉️ **E-mail:** oshima.sho.44a[at]st.kyoto-u.ac.jp
 
 ## 🚀 Implemented Methods
 
@@ -208,11 +209,11 @@ SupGCL/
 - LINCS metadata: used by SupGCL pretraining to match teacher (knockdown) graphs
 - TCGA metadata: used in finetuning to filter only patients with survival/subtype annotations (via --meta)
 
-## 📜 Citation
+## 📃 Citation
 
 If you use this code in your research, please cite the original papers of the respective methods.
 
-## 🧷 License
+## ⚖️ License
 
 This project is licensed under the MIT License - see the LICENSE file for details.
 
