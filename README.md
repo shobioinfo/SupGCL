@@ -9,7 +9,11 @@
 - **🧫 Biological supervision:** Incorporates real gene knockdown data to guide contrastive learning, aligning virtual perturbations with actual experimental effects.  
 - **🎲 Mathematical extension:** Extends existing GCL objectives to a probabilistic model that integrates biological perturbations directly into the learning process.  
 
-![SupGCL Overview](assets/Supervised_Graph_Contrastive_Learning_overview.png)
+<p align="center">
+  <img src="assets/Supervised_Graph_Contrastive_Learning_overview.png" width="90%" />
+</p>
+
+
 
 ## 🦦 Author
 
