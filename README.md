@@ -32,7 +32,7 @@
    - Implements virtual node knockdown for data augmentation
    - Uses NT-Xent loss for contrastive learning
 
-3. **GRACE (Graph Contrastive Learning with Adaptive Sampling)**
+3. **GRACE (GRAph Contrastive rEpresentation learning)**
    - **Node‐level contrastive method:** maximizes agreement between embeddings of the same node across views, using all other nodes (intra- and inter-view) as negatives
    - Implements symmetric node contrast loss
    - Uses virtual node knockdown for augmentation
